@@ -33,21 +33,21 @@ who made it possible to add `linux/riscv64` images (GHC versions ≥ 9.10.1).
 
 [^2]: Porting GHC to Linux/RISC-V (64-bit)
 
+Credit to
+
+* [@wojiushixiaobai](https://github.com/wojiushixiaobai) for
+  [GHC musl](https://github.com/loong64/ghc-musl)
+
+and for publishing `linux/loong64` images.
+
 ## Table of Contents
 
-- [GHC musl](#ghc-musl)
-  - [Table of Contents](#table-of-contents)
-  - [Prerequisites](#prerequisites)
-  - [Install](#install)
-  - [Usage](#usage)
-    - [Build image](#build-image)
-    - [Run container](#run-container)
-      - [GMP licensing restrictions](#gmp-licensing-restrictions)
-      - [Default linker](#default-linker)
-    - [Dev Containers](#dev-containers)
-  - [Similar projects](#similar-projects)
-  - [Contributing](#contributing)
-  - [License](#license)
+* [Prerequisites](#prerequisites)
+* [Install](#install)
+* [Usage](#usage)
+* [Similar projects](#similar-projects)
+* [Contributing](#contributing)
+* [License](#license)
 
 ## Prerequisites
 

@@ -1,0 +1,16 @@
+--- a/bootstrap.sh
++++ b/bootstrap.sh
+@@ -360,6 +360,13 @@
+   PKG=$1
+   VER=$2
+ 
++  # config.guess shipped by some packages (network-2.8.0.0, 2017) does not
++  # recognise loongarch64; use the automake copy instead.
++  if [ -f config.guess ]; then
++    cp "$(ls /usr/share/automake-*/config.guess | head -1)" config.guess
++    cp "$(ls /usr/share/automake-*/config.sub | head -1)" config.sub
++  fi
++
+   [ -x Setup ] && ./Setup clean
+   [ -f Setup ] && rm Setup
+ 

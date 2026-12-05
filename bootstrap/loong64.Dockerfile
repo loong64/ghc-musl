@@ -1,26 +1,25 @@
-ARG GHC_VERSION=9.12.2
-ARG CABAL_VERSION=3.16.1.0
+ARG GHC_VERSION=8.8.3
+ARG CABAL_VERSION=3.2.0.0
 
 ARG GHC_VERSION_BUILD=${GHC_VERSION}
 ARG CABAL_VERSION_BUILD=${CABAL_VERSION}
 
-FROM ghcr.io/loong64/alpine:3.23 AS bootstrap
+FROM ghcr.io/loong64/alpine:3.21 AS bootstrap
 
-ARG GHC_VERSION_BUILD
 ARG CABAL_VERSION_BUILD
 
 ENV CABAL_VERSION=${CABAL_VERSION_BUILD}
-ENV GHC_VERSION=${GHC_VERSION_BUILD}
+
+COPY ghc-8.8.patch /tmp/
+COPY cabal-0002-config-guess.patch /tmp/
 
 RUN apk add --no-cache \
     autoconf \
     automake \
-    binutils \
     build-base \
     coreutils \
     cpio \
     curl \
-    ghc-loongarch \
     gnupg \
     linux-headers \
     libffi-dev \
@@ -31,13 +30,16 @@ RUN apk add --no-cache \
     zlib-dev
 
 RUN cd /tmp/ \
-    && curl -sSLO https://github.com/haskell/cabal/archive/refs/tags/cabal-install-v$CABAL_VERSION.tar.gz \
-    && tar zxf cabal-install-v$CABAL_VERSION.tar.gz \
-    && cd /tmp/cabal-cabal-install-v$CABAL_VERSION \
-    && ./bootstrap/bootstrap.py -d ./bootstrap/linux-${GHC_VERSION}.json \
-    && cp -f _build/bin/cabal /usr/local/bin/cabal
+  && curl -sSLO https://github.com/loong64/ghc-bootstrap-loongarch64/releases/download/8.8.3/ghc-8.8.3-r0.apk \
+  && apk add --allow-untrusted --no-cache ghc-8.8.3-r0.apk \
+  && curl -sSLO https://downloads.haskell.org/~cabal/cabal-install-$CABAL_VERSION/cabal-install-$CABAL_VERSION.tar.gz \
+  && tar zxf cabal-install-$CABAL_VERSION.tar.gz \
+  && cd /tmp/cabal-install-$CABAL_VERSION/ \
+  && patch < /tmp/ghc-8.8.patch \
+  && patch < /tmp/cabal-0002-config-guess.patch \
+  && EXTRA_CONFIGURE_OPTS="" ./bootstrap.sh --jobs --no-doc
 
-FROM ghcr.io/loong64/alpine:3.23
+FROM ghcr.io/loong64/alpine:3.21
 
 LABEL org.label-schema.license="MIT" \
       org.label-schema.vcs-url="https://gitlab.b-data.ch/ghc/ghc4pandoc" \
@@ -58,7 +60,6 @@ RUN apk add --no-cache \
     curl \
     curl-static \
     fakeroot \
-    ghc-loongarch \
     git \
     gmp-dev \
     libcurl \
@@ -77,9 +78,13 @@ RUN apk add --no-cache \
     xz \
     xz-dev \
     zlib \
-    zlib-dev
-    #zlib-static
+    zlib-dev \
+    #zlib-static \
+  && cd /tmp/ \
+  && curl -sSLO https://github.com/loong64/ghc-bootstrap-loongarch64/releases/download/8.8.3/ghc-8.8.3-r0.apk \
+  && apk add --allow-untrusted --no-cache ghc-8.8.3-r0.apk \
+  && rm -rf /tmp/*
 
-COPY --from=bootstrap /usr/local/bin/cabal /usr/bin/cabal
+COPY --from=bootstrap /root/.cabal/bin/cabal /usr/bin/cabal
 
 CMD ["ghci"]
