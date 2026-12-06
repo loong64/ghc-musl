@@ -170,6 +170,19 @@ index f717513..2947ea7 100644
              RegAlloc.Linear.PPC.FreeRegs
              RegAlloc.Linear.SPARC.FreeRegs
              Dwarf
+diff --git a/compiler/main/DriverPipeline.hs b/compiler/main/DriverPipeline.hs
+index 1bc0877..12a7518 100644
+--- a/compiler/main/DriverPipeline.hs
++++ b/compiler/main/DriverPipeline.hs
+@@ -926,7 +926,7 @@ fastLlvmPipeline dflags
+ llvmOptions :: DynFlags
+             -> [(String, String)]  -- ^ pairs of (opt, llc) arguments
+ llvmOptions dflags =
+-       [("-enable-tbaa -tbaa",  "-enable-tbaa") | gopt Opt_LlvmTBAA dflags ]
++       [("-aa-pipeline=basic-aa,tbaa", "-enable-tbaa") | gopt Opt_LlvmTBAA dflags ]
+     ++ [("-relocation-model=" ++ rmodel
+         ,"-relocation-model=" ++ rmodel) | not (null rmodel)]
+     ++ [("-stack-alignment=" ++ (show align)
 diff --git a/compiler/main/DynFlags.hs b/compiler/main/DynFlags.hs
 index d222b3b..d41b03b 100644
 --- a/compiler/main/DynFlags.hs
@@ -4532,7 +4545,7 @@ index a30ae71..09ae461 100644
  
  
 diff --git a/configure.ac b/configure.ac
-index 6eac557..b4bfaa2 100644
+index 6eac557..e7ae558 100644
 --- a/configure.ac
 +++ b/configure.ac
 @@ -232,7 +232,14 @@ FPTOOLS_SET_PLATFORM_VARS
@@ -4560,6 +4573,15 @@ index 6eac557..b4bfaa2 100644
          UnregisterisedDefault=NO
          AC_MSG_RESULT([yes])
          ;;
+@@ -691,7 +698,7 @@ AC_SUBST(InstallNameToolCmd)
+ # versions of LLVM simultaneously, but that stopped working around
+ # 3.5/3.6 release of LLVM.
+ LlvmMinVersion=9  # inclusive
+-LlvmMaxVersion=13 # not inclusive
++LlvmMaxVersion=20 # not inclusive
+ AC_SUBST([LlvmMinVersion])
+ AC_SUBST([LlvmMaxVersion])
+ sUPPORTED_LLVM_VERSION_MIN=$(echo \($LlvmMinVersion\) | sed 's/\./,/')
 diff --git a/docs/users_guide/conf.py b/docs/users_guide/conf.py
 index 059d34c..061483b 100644
 --- a/docs/users_guide/conf.py
@@ -5980,6 +6002,29 @@ index fc465ea..a05e427 100644
  libraries/unix_PACKAGE = unix
  libraries/unix_dist-install_GROUP = libraries
  $(if $(filter unix,$(PACKAGES_STAGE0)),$(eval $(call build-package,libraries/unix,dist-boot,0)))
+diff --git a/llvm-passes b/llvm-passes
+index 5183c9f..48b4143 100644
+--- a/llvm-passes
++++ b/llvm-passes
+@@ -1,5 +1,3 @@
+-[
+-(0, "-mem2reg -globalopt"),
+-(1, "-O1 -globalopt"),
+-(2, "-O2")
+-]
++[(0, "-passes=function(mem2reg),globalopt,function(lower-expect)"),
++ (1, "-passes=default<O1>,globalopt"),
++ (2, "-passes=default<O2>")]
+diff --git a/llvm-targets b/llvm-targets
+index 4f9e6c5..f385793 100644
+--- a/llvm-targets
++++ b/llvm-targets
+@@ -48,4 +48,5 @@
+ ,("armv6-unknown-freebsd-gnueabihf", ("e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64", "arm1176jzf-s", "+strict-align"))
+ ,("armv7-unknown-freebsd-gnueabihf", ("e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64", "generic", "+strict-align"))
+ ,("arm-unknown-nto-qnx-eabi", ("e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64", "arm7tdmi", "+strict-align"))
++,("loongarch64-alpine-linux", ("e-m:e-p:64:64-i64:64-i128:128-n32:64-S128", "generic", "+f +d"))
+ ]
 diff --git a/mk/build.mk.sample b/mk/build.mk.sample
 index 80457b6..d24c4fc 100644
 --- a/mk/build.mk.sample

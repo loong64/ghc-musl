@@ -43,7 +43,10 @@ RUN cd /tmp \
   && tar xf ghc-$GHC_VERSION-src.tar.xz \
   && cd ghc-$GHC_VERSION \
   && patch -p1 < /tmp/${GHC_VERSION}.patch \
+  # Set llvm version to 19
+  && sed -i -e 's/LlvmVersion=9/LlvmVersion=19/g' configure.ac \
   && cp mk/build.mk.sample mk/build.mk \
+  && echo 'BuildFlavour=perf-llvm' >> mk/build.mk \
   && echo 'BeConservative=YES' >> mk/build.mk \
   && echo 'SplitSections=YES' >> mk/build.mk \
   && echo 'HADDOCK_DOCS=NO' >> mk/build.mk \
