@@ -53,7 +53,6 @@ RUN cd /tmp \
   && echo 'BUILD_SPHINX_HTML=NO' >> mk/build.mk \
   && echo 'BUILD_SPHINX_PS=NO' >> mk/build.mk \
   && echo 'BUILD_SPHINX_PDF=NO' >> mk/build.mk \
-  && autoreconf \
   # The top-level config scripts predate loongarch64.
   && cp /usr/share/automake-*/config.guess config.guess \
   && cp /usr/share/automake-*/config.sub config.sub \

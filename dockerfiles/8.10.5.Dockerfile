@@ -35,14 +35,16 @@ RUN apk upgrade --no-cache \
 RUN cd /tmp \
   && curl -sSLO https://downloads.haskell.org/~ghc/$GHC_VERSION/ghc-$GHC_VERSION-src.tar.xz \
   && curl -sSLO https://downloads.haskell.org/~ghc/$GHC_VERSION/ghc-$GHC_VERSION-src.tar.xz.sig \
-  && (gpg --keyserver hkps://keyserver.ubuntu.com:443 \
+  && gpg --keyserver hkps://keyserver.ubuntu.com:443 \
     --receive-keys 88B57FCF7DB53B4DB3BFA4B1588764FBE22D19C4 || \
     gpg --keyserver hkp://keyserver.ubuntu.com:80 \
-    --receive-keys 88B57FCF7DB53B4DB3BFA4B1588764FBE22D19C4) \
+    --receive-keys 88B57FCF7DB53B4DB3BFA4B1588764FBE22D19C4 \
   && gpg --verify ghc-$GHC_VERSION-src.tar.xz.sig ghc-$GHC_VERSION-src.tar.xz \
   && tar xf ghc-$GHC_VERSION-src.tar.xz \
   && cd ghc-$GHC_VERSION \
   && patch -p1 < /tmp/${GHC_VERSION}.patch \
+  # Set llvm version to 19
+  && sed -i -e 's/LlvmVersion=9/LlvmVersion=19/g' configure.ac \
   && cp mk/build.mk.sample mk/build.mk \
   && echo 'BeConservative=YES' >> mk/build.mk \
   && echo 'SplitSections=YES' >> mk/build.mk \
@@ -51,7 +53,6 @@ RUN cd /tmp \
   && echo 'BUILD_SPHINX_HTML=NO' >> mk/build.mk \
   && echo 'BUILD_SPHINX_PS=NO' >> mk/build.mk \
   && echo 'BUILD_SPHINX_PDF=NO' >> mk/build.mk \
-  && autoreconf \
   # The top-level config scripts predate loongarch64.
   && cp /usr/share/automake-*/config.guess config.guess \
   && cp /usr/share/automake-*/config.sub config.sub \
