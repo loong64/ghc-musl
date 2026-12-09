@@ -58,6 +58,9 @@ RUN cd /tmp \
   && sed -i -e 's/unknown-linux-gnueabihf/alpine-linux/g' llvm-targets \
   && sed -i -e 's/unknown-linux-gnueabi/alpine-linux/g' llvm-targets \
   && sed -i -e 's/unknown-linux-gnu/alpine-linux/g' llvm-targets \
+  # cabal 3.2 cannot validate the current Hackage TUF root.json
+  && (cabal user-config init >/dev/null 2>&1 || true) \
+  && sed -i "s|  -- secure: True|  secure: False|" ~/.cabal/config \
   && cabal update \
   # See https://unix.stackexchange.com/questions/519092/what-is-the-logic-of-using-nproc-1-in-make-command
   && hadrian/build binary-dist -j"$(($(nproc)+1))" \
@@ -112,6 +115,7 @@ RUN apk add --no-cache \
 
 COPY --from=bootstrap /tmp/ghc-$GHC_VERSION/_build/bindist/ghc-$GHC_VERSION-*-alpine-linux.tar.xz /tmp/
 COPY --from=bootstrap /root/.cabal/bin/cabal /usr/local/bin/cabal
+COPY --from=bootstrap /root/.cabal/config /root/.cabal/config
 
 RUN cd /tmp \
   && tar -xJf ghc-$GHC_VERSION-*-alpine-linux.tar.xz \

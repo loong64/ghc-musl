@@ -178,7 +178,7 @@ diff -ruN a/compiler/GHC/CmmToAsm/Dwarf/Constants.hs b/compiler/GHC/CmmToAsm/Dwa
 diff -ruN a/compiler/GHC/CmmToAsm/LA64/CodeGen.hs b/compiler/GHC/CmmToAsm/LA64/CodeGen.hs
 --- a/compiler/GHC/CmmToAsm/LA64/CodeGen.hs	1970-01-01 08:00:00.000000000 +0800
 +++ b/compiler/GHC/CmmToAsm/LA64/CodeGen.hs	2026-12-08 19:18:15.420207883 +0800
-@@ -0,0 +1,1762 @@
+@@ -0,0 +1,1765 @@
 +{-# LANGUAGE CPP, GADTs, LambdaCase, BangPatterns, BinaryLiterals, OverloadedStrings #-}
 +module GHC.CmmToAsm.LA64.CodeGen (cmmTopCodeGen, generateJumpTableForInstr) where
 +import GHC.Prelude hiding (EQ)
@@ -1803,6 +1803,9 @@ diff -ruN a/compiler/GHC/CmmToAsm/LA64/CodeGen.hs b/compiler/GHC/CmmToAsm/LA64/C
 +        MO_Memset  _align   -> mkCCall "memset"
 +        MO_Memmove _align   -> mkCCall "memmove"
 +        MO_Memcmp  _align   -> mkCCall "memcmp"
++
++        MO_SuspendThread    -> mkCCall "suspendThread"
++        MO_ResumeThread     -> mkCCall "resumeThread"
 +
 +
 +        MO_PopCnt w         -> mkCCall (popCntLabel w)
