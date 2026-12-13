@@ -2895,7 +2895,7 @@
 +lessW64 _   = False
 --- /dev/null
 +++ b/compiler/GHC/CmmToAsm/LA64/Ppr.hs
-@@ -0,0 +1,1006 @@
+@@ -0,0 +1,1008 @@
 +{-# LANGUAGE ScopedTypeVariables #-}
 +module GHC.CmmToAsm.LA64.Ppr where
 +import GHC.Prelude hiding (EQ)
@@ -2911,6 +2911,7 @@
 +import GHC.Cmm hiding (topInfoTable)
 +import GHC.CmmToAsm.Types (NatCmmDecl, NatBasicBlock)
 +import GHC.CmmToAsm.Utils (topInfoTable)
++import GHC.CmmToAsm.Ppr (pprFileEmbed)
 +import GHC.Utils.Panic
 +import GHC.Cmm.CLabel
 +import GHC.Cmm.BlockId
@@ -2964,6 +2965,7 @@
 +
 +pprData :: NCGConfig -> CmmStatic -> SDoc
 +pprData _config (CmmString str) = text "\t.string" <+> doubleQuotes (pprASCII str)
++pprData _config (CmmFileEmbed path) = pprFileEmbed path
 +pprData _config (CmmUninitialised n) = text "\t.skip " <> int n
 +pprData config (CmmStaticLit lit) =
 +  let platform = ncgPlatform config

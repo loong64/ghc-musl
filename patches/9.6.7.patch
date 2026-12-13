@@ -2967,7 +2967,7 @@ diff -ruN compiler/GHC/CmmToAsm/LA64/Instr.hs compiler/GHC/CmmToAsm/LA64/Instr.h
 diff -ruN compiler/GHC/CmmToAsm/LA64/Ppr.hs compiler/GHC/CmmToAsm/LA64/Ppr.hs
 --- compiler/GHC/CmmToAsm/LA64/Ppr.hs	1970-01-01 08:00:00.000000000 +0800
 +++ compiler/GHC/CmmToAsm/LA64/Ppr.hs	2026-12-09 16:37:25.086963492 +0800
-@@ -0,0 +1,998 @@
+@@ -0,0 +1,999 @@
 +{-# LANGUAGE ScopedTypeVariables #-}
 +module GHC.CmmToAsm.LA64.Ppr where
 +import GHC.Prelude hiding (EQ)
@@ -3053,6 +3053,7 @@ diff -ruN compiler/GHC/CmmToAsm/LA64/Ppr.hs compiler/GHC/CmmToAsm/LA64/Ppr.hs
 +pprData :: IsDoc doc => NCGConfig -> CmmStatic -> doc
 +pprData _config (CmmString str) = line (text "\t.string" <+> doubleQuotes (pprASCII str))
 +pprData _config (CmmUninitialised n) = line (text "\t.skip " <> int n)
++pprData _config (CmmFileEmbed path _) = line (pprFileEmbed path)
 +pprData config (CmmStaticLit lit) =
 +  let platform = ncgPlatform config
 +      imm = litToImm lit
@@ -4606,7 +4607,7 @@ diff -ruN compiler/GHC/Driver/Flags.hs compiler/GHC/Driver/Flags.hs
 diff -ruN compiler/GHC/Driver/Pipeline/Execute.hs compiler/GHC/Driver/Pipeline/Execute.hs
 --- compiler/GHC/Driver/Pipeline/Execute.hs	2025-03-02 21:05:32.000000000 +0800
 +++ compiler/GHC/Driver/Pipeline/Execute.hs	2026-12-09 16:37:25.207945780 +0800
-@@ -989,11 +989,12 @@
+@@ -989,11 +989,10 @@
              -> DynFlags
              -> [(String, String)]  -- ^ pairs of (opt, llc) arguments
  llvmOptions llvm_config dflags =
@@ -4616,8 +4617,6 @@ diff -ruN compiler/GHC/Driver/Pipeline/Execute.hs compiler/GHC/Driver/Pipeline/E
          ,"-relocation-model=" ++ rmodel) | not (null rmodel)]
      ++ [("-stack-alignment=" ++ (show align)
          ,"-stack-alignment=" ++ (show align)) | align > 0 ]
-+    ++ [("", "-code-model=medium")
-+       | platformArch (targetPlatform dflags) == ArchLoongArch64]
  
      -- Additional llc flags
      ++ [("", "-mcpu=" ++ mcpu)   | not (null mcpu)

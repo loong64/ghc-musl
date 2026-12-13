@@ -25,7 +25,7 @@ RUN apk upgrade --no-cache \
     gnupg \
     linux-headers \
     libffi-dev \
-    llvm19 \
+    llvm \
     ncurses-dev \
     perl \
     python3 \
@@ -33,17 +33,18 @@ RUN apk upgrade --no-cache \
     zlib-dev
 
 RUN cd /tmp \
-  && curl -sSLO https://downloads.haskell.org/~ghc/$GHC_VERSION/ghc-$GHC_VERSION-src.tar.xz \
-  && curl -sSLO https://downloads.haskell.org/~ghc/$GHC_VERSION/ghc-$GHC_VERSION-src.tar.xz.sig \
+  && curl -sSLO https://downloads.haskell.org/~ghc/"$GHC_VERSION"/ghc-"$GHC_VERSION"-src.tar.xz \
+  && curl -sSLO https://downloads.haskell.org/~ghc/"$GHC_VERSION"/ghc-"$GHC_VERSION"-src.tar.xz.sig \
   && gpg --keyserver hkps://keyserver.ubuntu.com:443 \
     --receive-keys FFEB7CE81E16A36B3E2DED6F2DE04D4E97DB64AD || \
     gpg --keyserver hkp://keyserver.ubuntu.com:80 \
     --receive-keys FFEB7CE81E16A36B3E2DED6F2DE04D4E97DB64AD \
-  && gpg --verify ghc-$GHC_VERSION-src.tar.xz.sig ghc-$GHC_VERSION-src.tar.xz \
-  && tar xf ghc-$GHC_VERSION-src.tar.xz \
-  && cd ghc-$GHC_VERSION \
-  && patch -p1 < /tmp/${GHC_VERSION}.patch \
-  # The top-level config scripts predate loongarch64.
+  && gpg --verify "ghc-$GHC_VERSION-src.tar.xz.sig" "ghc-$GHC_VERSION-src.tar.xz" \
+  && tar -xJf "ghc-$GHC_VERSION-src.tar.xz" \
+  && cd "ghc-$GHC_VERSION" \
+  ## Apply patches
+  && mv "/tmp/$GHC_VERSION.patch" . \
+  && patch -p1 <"$GHC_VERSION.patch" \
   && find . -name config.guess -exec cp /usr/share/automake-*/config.guess {} \; \
   && find . -name config.sub -exec cp /usr/share/automake-*/config.sub {} \; \
   && ./boot.source \
@@ -67,13 +68,14 @@ RUN cd /tmp \
     --flavour=perf+split_sections+llvm \
     --docs=none \
   # See https://gitlab.haskell.org/ghc/ghc/-/wikis/commentary/libraries/version-history
-  && cabal install --allow-newer --constraint 'Cabal==3.10.1.0' --constraint 'Cabal-syntax<3.11' --constraint 'tar<0.6' cabal-install-$CABAL_VERSION
+  && cabal install --allow-newer --constraint 'Cabal==3.10.1.0' --constraint 'Cabal-syntax<3.11' --constraint 'tar<0.6' "cabal-install-$CABAL_VERSION"
 
 FROM ghcr.io/loong64/alpine:3.21 AS builder
 
-LABEL org.label-schema.license="MIT" \
-      org.label-schema.vcs-url="https://gitlab.b-data.ch/ghc/ghc4pandoc" \
-      maintainer="Olivier Benz <olivier.benz@b-data.ch>"
+LABEL org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://gitlab.b-data.ch/ghc/ghc-musl" \
+      org.opencontainers.image.vendor="Olivier Benz" \
+      org.opencontainers.image.authors="Olivier Benz <olivier.benz@b-data.ch>"
 
 ARG GHC_VERSION_BUILD
 ARG CABAL_VERSION_BUILD
@@ -96,7 +98,7 @@ RUN apk add --no-cache \
     libcurl \
     libffi \
     libffi-dev \
-    llvm19 \
+    llvm \
     ncurses-dev \
     ncurses-static \
     openssl-dev \
@@ -113,19 +115,22 @@ RUN apk add --no-cache \
     zlib-dev \
     zlib-static
 
-COPY --from=bootstrap /tmp/ghc-$GHC_VERSION/_build/bindist/ghc-$GHC_VERSION-*-alpine-linux.tar.xz /tmp/
+COPY --from=bootstrap /tmp/ghc-"$GHC_VERSION"/_build/bindist/ghc-"$GHC_VERSION"-*-alpine-linux.tar.xz /tmp/
 COPY --from=bootstrap /root/.cabal/bin/cabal /usr/local/bin/cabal
-COPY --from=bootstrap /root/.cabal/config /root/.cabal/config
 
 RUN cd /tmp \
-  && tar -xJf ghc-$GHC_VERSION-*-alpine-linux.tar.xz \
-  && cd ghc-$GHC_VERSION-*-alpine-linux \
+  # Fix https://github.com/haskell/cabal/issues/8923
+  && PKG_CONFIG_VERSION="$(pkg-config --version)" \
+  && if [ "${PKG_CONFIG_VERSION%.*}" = "1.9" ]; then \
+    # Downgrade pkgconf from 1.9.x to 1.8.1
+    curl -sSLO http://dl-cdn.alpinelinux.org/alpine/v3.16/main/"$(uname -m)"/pkgconf-1.8.1-r0.apk; \
+    apk add --no-cache pkgconf-1.8.1-r0.apk; \
+  fi \
+  && tar -xJf ghc-"$GHC_VERSION"-*-alpine-linux.tar.xz \
+  && cd ghc-"$GHC_VERSION"-*-alpine-linux \
   && ./configure --disable-ld-override \
   && make install \
-  && rm -rf /tmp/* \
-  ## Somehow /tmp/ghc-$GHC_VERSION-*-alpine-linux
-  ## ends up at /usr/local/share/doc/ghc-$GHC_VERSION
-  && rm -rf /usr/local/share/doc/ghc-$GHC_VERSION/*
+  && rm -rf /tmp/*
 
 FROM builder AS test
 

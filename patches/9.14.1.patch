@@ -1,0 +1,146 @@
+diff -ruN compiler/GHC/CmmToLlvm/Mangler.hs compiler/GHC/CmmToLlvm/Mangler.hs
+--- compiler/GHC/CmmToLlvm/Mangler.hs	2025-12-18 19:39:40.000000000 +0800
++++ compiler/GHC/CmmToLlvm/Mangler.hs	2026-12-17 23:03:22.182636132 +0800
+@@ -17,28 +17,56 @@
+ import GHC.Utils.Exception (try)
+ 
+ import qualified Data.ByteString.Char8 as B
++import qualified Data.Set as Set
+ import System.IO
+ 
+ -- | Read in assembly file and process
+ llvmFixupAsm :: Platform -> FilePath -> FilePath -> IO ()
+ llvmFixupAsm platform f1 f2 = {-# SCC "llvm_mangler" #-}
+-  withBinaryFile f1 ReadMode $ \r -> withBinaryFile f2 WriteMode $ \w -> do
+-      go r w
++  withBinaryFile f1 ReadMode $ \r -> do
++      defined <- collectDefined r
+       hClose r
+-      hClose w
+-      return ()
++      withBinaryFile f1 ReadMode $ \r2 -> withBinaryFile f2 WriteMode $ \w -> do
++        go defined r2 w
++        hClose r2
++        hClose w
++        return ()
+   where
+-    go :: Handle -> Handle -> IO ()
+-    go r w = do
++    go :: Set.Set B.ByteString -> Handle -> Handle -> IO ()
++    go defined r w = do
+       e_l <- try $ B.hGetLine r ::IO (Either IOError B.ByteString)
+-      let writeline a = B.hPutStrLn w (rewriteLine platform rewrites a) >> go r w
++      let writeline a = B.hPutStrLn w (rewriteLine platform (rewrites defined) a) >> go defined r w
+       case e_l of
+         Right l -> writeline l
+         Left _  -> return ()
+ 
++-- | Collect labels and aliases defined in the assembly file. We avoid rewriting
++-- calls to local symbols because they are resolved directly and don't go
++-- through a PLT.
++collectDefined :: Handle -> IO (Set.Set B.ByteString)
++collectDefined h = go Set.empty
++  where
++    go acc = do
++      e_l <- try $ B.hGetLine h :: IO (Either IOError B.ByteString)
++      case e_l of
++        Left _ -> return acc
++        Right l -> go (maybe acc (\sym -> Set.insert sym acc) (parseDefined l))
++
++    parseDefined l
++      | B.null l = Nothing
++      | isSpaceB (B.head l) = Nothing
++      | B.isPrefixOf (B.pack ".set") l && B.length l > 4 && isSpaceB (B.index l 4) =
++          let rest = B.dropWhile isSpaceB (B.drop 4 l)
++              (sym, _) = B.break (\c -> isSpaceB c || c == ',') rest
++          in if B.null sym then Nothing else Just sym
++      | otherwise =
++          let (tok, _) = B.break isSpaceB l
++          in if not (B.null tok) && B.last tok == ':'
++               then Just (B.init tok) else Nothing
++
+ -- | These are the rewrites that the mangler will perform
+-rewrites :: [Rewrite]
+-rewrites = [rewriteSymType, rewriteAVX, rewriteCall, rewriteJump]
++rewrites :: Set.Set B.ByteString -> [Rewrite]
++rewrites defined = [rewriteSymType, rewriteAVX, rewriteCall, rewriteJump, rewriteCall36 defined]
+ 
+ type Rewrite = Platform -> B.ByteString -> Maybe B.ByteString
+ 
+@@ -146,6 +174,46 @@
+         removeBracket = replaceOnce (B.pack ")") (B.pack "")
+         appendInsn i = (`B.append` B.pack ("\n\t" ++ i))
+ 
++-- | On loongarch64 the medium code model lowers direct calls to
++-- @pcaddu18i reg, %call36(sym)@ followed by @jr/jirl@. If such a call targets
++-- an external symbol which is also an info table (an ELF object symbol), GNU ld
++-- creates a PLT entry for it and resolves the address-of relocation to the PLT
++-- stub instead of the actual info table. Since GHC expects the info table to
++-- precede the entry code, this silently corrupts runtime info pointers. Rewrite
++-- calls to external symbols to load the address from the GOT, which never
++-- creates a PLT entry.
++rewriteCall36 :: Set.Set B.ByteString -> Rewrite
++rewriteCall36 defined platform l
++  | not isLoongArch64 = Nothing
++  | otherwise = do
++      (reg, sym) <- parseCall36 l
++      if sym `Set.member` defined
++        then Nothing
++        else Just $ B.concat
++          [ B.pack "pcalau12i\t", reg, B.pack ", %got_pc_hi20(", sym, B.pack ")\n\tld.d\t"
++          , reg, B.pack ", ", reg, B.pack ", %got_pc_lo12(", sym, B.pack ")" ]
++  where
++    isLoongArch64 = platformArch platform == ArchLoongArch64
++
++    parseCall36 line = do
++      let (mnem, rest1) = B.break isSpaceB line
++      if mnem /= B.pack "pcaddu18i" then Nothing else do
++        let rest2 = B.dropWhile isSpaceB rest1
++            (reg0, rest3) = B.break (== ',') rest2
++            reg = trimSp reg0
++            rest4 = B.dropWhile isSpaceB (B.drop 1 rest3)
++        if not (B.isPrefixOf (B.pack "%call36(") rest4) then Nothing else do
++          let afterOpen = B.drop 8 rest4
++              (sym, closeRest) = B.break (== ')') afterOpen
++          if B.null sym || B.null closeRest || B.null reg then Nothing
++            else Just (reg, sym)
++
++isSpaceB :: Char -> Bool
++isSpaceB c = c == ' ' || c == '\t' || c == '\r'
++
++trimSp :: B.ByteString -> B.ByteString
++trimSp = B.reverse . B.dropWhile isSpaceB . B.reverse . B.dropWhile isSpaceB
++
+ -- | @replaceOnce match replace bs@ replaces the first occurrence of the
+ -- substring @match@ in @bs@ with @replace@.
+ replaceOnce :: B.ByteString -> B.ByteString -> B.ByteString -> B.ByteString
+diff -ruN compiler/GHC/Driver/Pipeline/Execute.hs compiler/GHC/Driver/Pipeline/Execute.hs
+--- compiler/GHC/Driver/Pipeline/Execute.hs	2025-12-18 19:39:40.000000000 +0800
++++ compiler/GHC/Driver/Pipeline/Execute.hs	2026-12-17 18:01:24.704434581 +0800
+@@ -971,6 +971,13 @@
+     ++ [("", "-mattr=" ++ attrs) | not (null attrs) ]
+     ++ [("", "-target-abi=" ++ abi) | not (null abi) ]
+ 
++    -- Work around an LLVM 20 LoongArch miscompilation in the pre-RA machine
++    -- scheduler, which can move a load before an aliasing indexed store
++    -- (stx.d) and miscompile GHC itself when built with the LLVM backend.
++    ++ [("", "-enable-misched=false")
++       | arch == ArchLoongArch64
++       ]
++
+   where target = platformMisc_llvmTarget $ platformMisc dflags
+         target_os = platformOS (targetPlatform dflags)
+         LlvmTarget _ mcpu mattr = expectJust $ lookup target (llvmTargets llvm_config)
+diff -ruN hadrian/src/Flavour.hs hadrian/src/Flavour.hs
+--- hadrian/src/Flavour.hs	2025-12-18 19:39:40.000000000 +0800
++++ hadrian/src/Flavour.hs	2026-12-17 18:01:24.704590167 +0800
+@@ -260,7 +260,8 @@
+ 
+ -- | Use the LLVM backend in stages 1 and later.
+ viaLlvmBackend :: Flavour -> Flavour
+-viaLlvmBackend = addArgs $ notStage0 ? builder Ghc ? arg "-fllvm"
++viaLlvmBackend = addArgs $ notStage0 ? builder Ghc ?
++  (arg "-fllvm" <> arg "-optlc-O2" <> arg "-optlc-enable-misched=false")
+ 
+ -- | Build the GHC executable with profiling enabled in stages 2 and later. It
+ -- is also recommended that you use this with @'dynamicGhcPrograms' = False@
